@@ -36,6 +36,7 @@ class Outcome:
     model_seconds: float
     reply: str
     changed: Mapping[str, str]
+    model: str = ""
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,11 @@ class Trial:
     after: Mapping[str, State]
     seconds: float
     model_seconds: float
+    model: str = ""
+
+
+class MixedModelsError(Exception):
+    """Another model was loaded in the middle: one result would describe two."""
 
 
 def load_commands(text: str, house: House) -> list[Command]:
@@ -176,12 +182,18 @@ def run(
             if command.say in known:
                 continue
             trial = attempt(command)
+            others = {outcome.model for outcome in known.values()} - {"", trial.model}
+            if trial.model and others:
+                raise MixedModelsError(
+                    f"{trial.model} answers now, and {others.pop()} did before. Use another file for it"
+                )
             before = {**house.start, **command.start}
             changed = {name: str(trial.after.get(name)) for name in _changed(before, trial.after)}
             verdict = judge(house, command, trial.reply, trial.after)
             times = round(trial.seconds, 4), round(trial.model_seconds, 4)
+            said = trial.reply
             outcome = Outcome(
-                command.say, command.kind, verdict, trial.reply.by, *times, trial.reply.text, changed
+                command.say, command.kind, verdict, said.by, *times, said.text, changed, trial.model
             )
             file.write(json.dumps(outcome.__dict__, ensure_ascii=False) + "\n")
             file.flush()
@@ -202,6 +214,7 @@ def table(outcomes: Sequence[Outcome]) -> str:
     for by in dict.fromkeys(o.by for o in outcomes):
         lines.append(f"Understood by {by}: {_times([o.seconds for o in outcomes if o.by == by])}")
         if by == "model":
+            lines[-1] += f" ({next(o.model for o in outcomes if o.model)})"
             lines.append(
                 f"  without waiting for a turn: {_times([o.model_seconds for o in outcomes if o.by == by])}"
             )

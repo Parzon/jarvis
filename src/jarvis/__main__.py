@@ -151,7 +151,7 @@ def _home(house: House, do: str) -> int:
 
 
 def _score(house: House, arguments: argparse.Namespace) -> int:
-    from jarvis.score import halves, load_commands, run, table
+    from jarvis.score import MixedModelsError, halves, load_commands, run, table
     from jarvis.trial import TrialError, attempt
 
     commands = halves(load_commands((REPOSITORY / "evaluation/commands.jsonl").read_text(), house))[
@@ -163,7 +163,7 @@ def _score(house: House, arguments: argparse.Namespace) -> int:
         print(
             table(run(commands, lambda command: attempt(house, post, home, command), house, arguments.save))
         )
-    except TrialError as error:
+    except (TrialError, MixedModelsError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
