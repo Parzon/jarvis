@@ -47,7 +47,7 @@ The model is expected at the UNIX socket `~/local-ai/run/llm.sock` (llama.cpp; c
 
 ## How good it is
 
-Measured on 29 December 2026 with 186 [commands](evaluation/README.md) that were written before the program. One half was used to improve it. These are the numbers of the other half, run once, with the lock enabled:
+Measured on 29 December 2026 with 186 [commands](evaluation/README.md) that were written before the program. One half was used to improve it. These are the numbers of the other half, with the lock enabled. Nothing was changed because of them:
 
 | 93 unseen commands | Right | Wrong action | Asked or refused needlessly |
 |---|---|---|---|
@@ -57,20 +57,20 @@ Measured on 29 December 2026 with 186 [commands](evaluation/README.md) that were
 
 None in 93 does not mean never: the true rate can still be up to about 3 in 100. The first half had one wrong action in its last full run ("make the hall light very dim" gave 50 percent); the prompt was changed for it. Both halves were written by the same author, so real sentences will do worse.
 
-**Time, with the model.** 41 of the 93 commands needed it. Its own work took 3.7 s (half of them) to 8.0 s (95 of 100). With the waiting line in front of it, because other jobs used all its places that day, it was 26 s and 58 s. After 45 s Jarvis gives up and says so; that would have hit 4 of the 41.
+**Time, with the model.** 41 of the 93 commands needed it. With a place free in the model and a round trip of 150 ms to the home, half were answered within 6.0 s and 95 of 100 within 13.7 s, almost all of it the model's own work; the slowest took 14 s. The verdicts were the same as in the first run. That first run had to queue behind other jobs: 26 s and 58 s. After 45 s Jarvis gives up and says so, which would have hit 4 of the 41 then and none now.
 
-**Time, fixed phrase, over a link to the home.** From the start of `jarvis agent` until the light has changed, and until the answer is there. Times are half of the runs / 95 of 100, on a machine that was very busy (load 60 to 70 on its processors):
+**Time, fixed phrase, over a link to the home.** From the start of `jarvis agent` until the light has changed, and until the answer is there. Times are half of the runs / 95 of 100. The processors were 60 to 97% busy with other work, so an idle machine should be faster:
 
 | Round trip to the home | Requests lost | Light changed | Answer | Said done when it was not so |
 |---|---|---|---|---|
-| 0 ms | none | 0.10 / 0.21 s | 0.12 / 0.25 s | 0 of 30 |
-| 50 ms | none | 0.20 / 0.34 s | 0.25 / 0.40 s | 0 of 30 |
-| 150 ms | none | 0.36 / 0.70 s | 0.49 / 0.79 s | 0 of 30 |
-| 50 ms | 1 in 10 | 0.20 / 0.38 s | 0.26 / 1.58 s | 0 of 60 |
-| 150 ms | 1 in 10 | 0.37 / 0.94 s | 0.51 / 1.86 s | 0 of 60 |
-| 150 ms | 3 in 10 | 0.43 / 1.05 s | 0.64 / 2.69 s | 0 of 60; once it reported a failure although the light had changed |
+| 0 ms | none | 0.08 / 0.14 s | 0.10 / 0.15 s | 0 of 30 |
+| 50 ms | none | 0.17 / 0.22 s | 0.22 / 0.29 s | 0 of 30 |
+| 150 ms | none | 0.31 / 0.37 s | 0.40 / 0.47 s | 0 of 30 |
+| 50 ms | 1 in 10 | 0.15 / 0.26 s | 0.21 / 1.49 s | 0 of 60 |
+| 150 ms | 1 in 10 | 0.33 / 0.50 s | 0.44 / 1.70 s | 0 of 60 |
+| 150 ms | 3 in 10 | 0.35 / 0.81 s | 0.48 / 2.37 s | 0 of 60; once it reported a failure although the light had changed |
 
-On the same machine an hour earlier, less busy, the first row was 0.05 s. All 186 commands gave the same verdicts, and no wrong action, with 50 and 150 ms and with losses of 1 in 10 and 3 in 10 (the last only at 150 ms).
+The slowest answer of all took 4.3 s. All 186 commands gave the same verdicts without the model, and no wrong action, with 50 and 150 ms and with losses of 1 in 10, and at 150 ms also with 3 in 10.
 
 Do it again: `python3 -m jarvis score report --save FILE`, with `--no-model`, `--in-virtual-home`, `--hub-sentences`, `--round-trip-ms 150 --lost-share 0.1`.
 
