@@ -228,7 +228,7 @@ def _verb(heard: Heard) -> str:
 
 def _targets(house: House, states: Mapping[str, State], heard: Heard, verb: str) -> list[str]:
     """The devices meant. Empty when the sentence names none and a question is needed."""
-    nouns, rooms, devices = heard.nouns, heard.rooms, heard.devices
+    nouns, rooms, devices = heard.nouns, heard.rooms, list(dict.fromkeys(heard.devices))
     is_named = bool(devices or rooms)
     if {"light", "lights"} <= nouns or (nouns & {"it", "lamp"} and (is_named or "lights" in nouns)):
         raise _NotKnownError  # "the hall light and the kitchen lights": which is which is lost by now

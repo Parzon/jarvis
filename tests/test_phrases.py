@@ -20,6 +20,7 @@ def heard(house, text):
         ("raise the ac temperature by do degree", [Action("warmer", "ac", 2)]),
         ("pankha band karo", [Action("off", "fan")]),
         ("AC on at 21", [Action("set", "ac", 21)]),
+        ("dim the desk lamp, the table lamp", [Action("dimmer", "desk_lamp")]),  # one lamp, two names: once
         ("a.c. on", [Action("on", "ac")]),
         ("A/C on", [Action("on", "ac")]),
         ("study darker", [Action("dimmer", "desk_lamp")]),

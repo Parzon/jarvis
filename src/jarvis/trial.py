@@ -25,6 +25,7 @@ def attempt(house: House, post: Post, home: Home | None, command: Command) -> Tr
     else:
         prepare(house, home, command)
     worked: list[float] = []
+    names = [""]
 
     def timed(body: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -35,6 +36,7 @@ def attempt(house: House, post: Post, home: Home | None, command: Command) -> Tr
             raise TrialError(
                 f"the model is not answering ({error}). Run the same command again to go on"
             ) from error
+        names.append(str(answer.get("model", "unknown")))
         timings = answer.get("timings", {})
         worked.append((timings.get("prompt_ms", 0) + timings.get("predicted_ms", 0)) / 1000)
         return answer
@@ -44,7 +46,7 @@ def attempt(house: House, post: Post, home: Home | None, command: Command) -> Tr
         started = time.perf_counter()
         reply = jarvis.answer(command.say)
         seconds = time.perf_counter() - started
-    return Trial(reply, home.read().states, seconds, sum(worked))
+    return Trial(reply, home.read().states, seconds, sum(worked), names[-1])
 
 
 def prepare(house: House, home: Home, command: Command) -> None:

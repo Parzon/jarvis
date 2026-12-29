@@ -10,7 +10,7 @@ from jarvis.home import MemoryHome
 from jarvis.house import State
 from jarvis.llama import model_off
 from jarvis.model import ModelAwayError
-from jarvis.score import Command, Trial, halves, judge, load_commands, run, table
+from jarvis.score import Command, MixedModelsError, Trial, halves, judge, load_commands, run, table
 from jarvis.trial import TrialError, attempt
 
 TEXT = (REPOSITORY / "evaluation/commands.jsonl").read_text()
@@ -73,6 +73,18 @@ def test_a_run_cut_off_goes_on_where_it_was(house, tmp_path):
     assert [outcome.say for outcome in outcomes] == [command.say for command in commands]
     assert all(json.loads(line) for line in saved.read_text().splitlines() if line.endswith("}"))
     assert "| all | 5 |" in table(outcomes)
+
+
+def test_two_models_do_not_share_one_result(house, tmp_path):
+    commands = load_commands(TEXT, house)[:2]
+    names = iter(["one", "other"])
+    with pytest.raises(MixedModelsError, match="other answers now, and one did before"):
+        run(
+            commands,
+            lambda _c: Trial(Reply("question", ""), house.start, 0.1, 0.1, next(names)),
+            house,
+            tmp_path / "o",
+        )
 
 
 def test_a_trial_starts_from_the_written_state(house):
