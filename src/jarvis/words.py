@@ -132,7 +132,7 @@ def plain(text: str) -> list[str]:
     )
     text = re.sub(r"\bwhat's\b", "what is", text)
     text = re.sub(r"\bi'm\b", "i am", text)
-    text = re.sub(r"\ba\.c\.?(?=\s|$)", "ac", text)
+    text = re.sub(r"\ba(?:\.c\.?| c)(?=\s|$)", "ac", text)
     text = re.sub(r"\bdo degrees?\b", "2 degree", text)  # Hindi "do" is two here, and "give" everywhere else
     text = re.sub(rf"\b({'|'.join(TENS)})[ -]({'|'.join(ONES[1:10])})\b", _joined_number, text)
     text = re.sub(r"(?<=\d)(?=[a-z])", " ", text)

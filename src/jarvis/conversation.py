@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from jarvis import phrases, replies
 from jarvis.actions import Act, Ask, Meaning, NotAllowedError, Plan, Refuse, plan
 from jarvis.home import Home, HomeAwayError, Readings, agrees
-from jarvis.house import House, State
+from jarvis.house import Device, House, State
 from jarvis.model import ModelAwayError, Post, interpret
 from jarvis.waiting import Waiting, WaitingRoom
 from jarvis.words import plain
@@ -16,7 +16,9 @@ from jarvis.words import plain
 LONGEST = 300  # characters; a command is a sentence, not a document
 YES = {"yes", "yes please", "yes do it", "confirm", "haan", "haan ji", "ji haan"}
 NO = {"no", "no thanks", "cancel", "stop", "nahi", "never mind"}
-SETTLE_SECONDS = 3.0
+LIMIT_SECONDS = 3.0  # by then a change is reported, or it is not called done
+TRY_SECONDS = 1.2  # one request; a broken connection must leave time for another
+PAUSE_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,7 @@ class Jarvis:
     waiting: WaitingRoom
     post: Post
     now: Callable[[], float] = time.time
+    clock: Callable[[], float] = time.monotonic
     pause: Callable[[float], None] = time.sleep
     new_id: Callable[[], str] = secrets.token_hex
 
@@ -66,7 +69,7 @@ class Jarvis:
         try:
             if words in YES | NO:
                 return self._yes_or_no(words in YES, waiting, caller, yes_counts)
-            reading = self.home.read()
+            reading = self._read()
             meaning, by, full = self._understand(reading, text, waiting.text if waiting else "")
             return self._carry_out(meaning, by, full, reading, caller)
         except ModelAwayError:
@@ -113,34 +116,82 @@ class Jarvis:
 
     def _confirmed(self, waiting: Waiting) -> Reply:
         known = {name: wish for name, wish in waiting.wishes.items() if name in self.house.devices}
-        return self._act(Plan(changes=known), "confirmation", self.home.read())
+        return self._act(Plan(changes=known), "confirmation", self._read())
 
     def _act(self, planned: Plan, by: str, reading: Readings) -> Reply:
-        """Change what is not yet as wished, and look whether it came true."""
+        """Change what is not yet as wished. It is done when the home reports it so, not when it was sent."""
         changed = {n: wish for n, wish in planned.changes.items() if not agrees(reading.states.get(n), wish)}
         already = {n: reading.states[n] for n in planned.changes if n not in changed}
-        for name, wish in changed.items():
-            self.home.change(self.house.devices[name], wish)
-        after = self._settled(changed) if changed else reading
-        missing = {name: wish for name, wish in changed.items() if not agrees(after.states.get(name), wish)}
+        states = self._make_true(changed, reading.states)
+        if states is None:
+            return Reply("failed", replies.not_known(self.house, changed), by, changed)
+        missing = {name: wish for name, wish in changed.items() if not agrees(states.get(name), wish)}
         if missing:
             return Reply("failed", replies.not_changed(self.house, missing), by, changed)
         said = []
         if planned.changes:
-            said.append(replies.done(self.house, {name: after.states[name] for name in changed}, already))
+            said.append(replies.done(self.house, {name: states[name] for name in changed}, already))
         if planned.tell or not planned.changes:
-            said.append(replies.told(self.house, after.states, after.values, planned.tell))
+            said.append(replies.told(self.house, states, reading.values, planned.tell))
         return Reply(
             "done" if planned.changes else "told", " ".join(said), by, changed, told=tuple(planned.tell)
         )
 
-    def _settled(self, wishes: Mapping[str, State]) -> Readings:
-        waited = 0.0
-        reading = self.home.read()
-        while waited < SETTLE_SECONDS and not all(
-            agrees(reading.states.get(n), w) for n, w in wishes.items()
-        ):
-            self.pause(0.05)
-            waited += 0.05
-            reading = self.home.read()
-        return reading
+    def _make_true(
+        self, wishes: Mapping[str, State], before: Mapping[str, State]
+    ) -> Mapping[str, State] | None:
+        """Ask for the wishes until the home reports them. Returns its last report, or None when it is silent.
+
+        After a broken connection it looks first and sends again only what is not so. That is safe because
+        a wish is a state ("off", "40 percent") and never "the other way round".
+        """
+        states = dict(before)
+        ends = self.clock() + LIMIT_SECONDS
+        must_send, is_silent = True, False
+        while not _all_true(wishes, states) and self.clock() < ends:
+            try:
+                if must_send:
+                    must_send = False
+                    for devices, wish in self._together(wishes, states):
+                        states |= self.home.change(devices, wish, self._try_for(ends))
+                else:
+                    self.pause(PAUSE_SECONDS)
+                    states = dict(self.home.read(self._try_for(ends)).states)
+                    must_send, is_silent = is_silent, False
+            except HomeAwayError:
+                must_send, is_silent = False, True
+        if _all_true(wishes, states):
+            return states
+        try:
+            return self.home.read(TRY_SECONDS).states  # the time is over: how is it now?
+        except HomeAwayError:
+            return None
+
+    def _try_for(self, ends: float) -> float:
+        return min(TRY_SECONDS, max(0.1, ends - self.clock()))
+
+    def _together(
+        self, wishes: Mapping[str, State], states: Mapping[str, State]
+    ) -> list[tuple[list[Device], State]]:
+        """What is not yet so, with everything that one request can do in one."""
+        groups: dict[tuple[str, State], list[Device]] = {}
+        for name, wish in wishes.items():
+            if not agrees(states.get(name), wish):
+                device = self.house.devices[name]
+                groups.setdefault((device.kind, wish), []).append(device)
+        return [(devices, wish) for (_kind, wish), devices in groups.items()]
+
+    def _read(self) -> Readings:
+        """How everything is now, with a second try when the first one breaks."""
+        ends = self.clock() + LIMIT_SECONDS
+        while True:
+            try:
+                return self.home.read(self._try_for(ends))
+            except HomeAwayError:
+                self.pause(PAUSE_SECONDS)
+                if self.clock() >= ends:
+                    raise
+
+
+def _all_true(wishes: Mapping[str, State], states: Mapping[str, State]) -> bool:
+    return all(agrees(states.get(name), wish) for name, wish in wishes.items())

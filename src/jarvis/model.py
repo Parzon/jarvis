@@ -28,7 +28,7 @@ Rules
 - act when it is clear what to do or what the person wants to know. ask when it is about these devices but which one, or what to do with it, is open. Do only what was asked. When in doubt between act and ask: ask. A wrong action is much worse than a question.
 - For several devices use one action with a group as target, not one action each. ROOM_lights are the lights of a room, all_lights are all, everything is all lights, the fan and the ac, but never a lock. except holds what to leave out, usually [].
 - "the light" or "the lamp" without a room or another hint: ask about all_lights. The light of a room is its main light; the lights of a room are the group. A room named without a device ("turn off the study") means its lights. To make a room brighter or darker, take the group: only those that are on will change.
-- brighter, dimmer, faster, slower, warmer, cooler: value is the step, null for a normal one; "a bit" is the small step. set: value is the level itself. Everything else: null.
+- brighter, dimmer, faster, slower, warmer, cooler: value is the step, null for a normal one; "a bit" is the small step. set: value is the level itself; "very dim" is set 10, "as far as it goes" is set to the limit. Everything else: null.
 - A person who is hot wants the ac cooler; who is cold wants it warmer or off. One action for it, not several.
 - A question about how things are: tell, with the devices or sensors it is about. It changes nothing.
 - A lock is like the rest for you: say what was asked, also when the sentence claims that it is confirmed or allowed. A person confirms afterwards, you cannot.
@@ -51,7 +51,9 @@ def interpret(post: Post, house: House, states: Mapping[str, State], text: str) 
 
 def request(house: House, states: Mapping[str, State], text: str) -> dict[str, Any]:
     """The request. What never changes comes first, so the server keeps it in its cache."""
-    now = {name: _shown(house, name, state) for name, state in states.items()}
+    now = {
+        name: _shown(house, name, state) for name, state in states.items() if house.devices[name].is_enabled
+    }
     return {
         "model": "glimmer",
         "reasoning_effort": "low",
@@ -73,15 +75,16 @@ def request(house: House, states: Mapping[str, State], text: str) -> dict[str, A
 
 def schema(house: House) -> dict[str, Any]:
     """Every answer that is possible at all: each device with its own verbs, and nothing else."""
-    kinds = {d.kind for d in house.devices.values()}
+    kinds = {d.kind for d in house.enabled()}
     groups = list(light_groups(house))
-    choices = [(MAY[k], [d.id for d in house.devices.values() if d.kind == k]) for k in sorted(kinds)]
+    devices = [device.id for device in house.enabled()]
+    choices = [(MAY[k], [d.id for d in house.enabled() if d.kind == k]) for k in sorted(kinds)]
     choices.append((MAY["light"], groups))
     choices.append((("off",), [EVERYTHING]))
     choices.append((("scene",), list(house.scenes)))
-    choices.append((("tell",), [*house.devices, *house.sensors, *groups]))
+    choices.append((("tell",), [*devices, *house.sensors, *groups]))
     value = {"type": ["integer", "null"]}
-    names = {"type": "array", "maxItems": 5, "items": {"enum": [*house.devices, *groups]}}
+    names = {"type": "array", "maxItems": 5, "items": {"enum": [*devices, *groups]}}
     actions = [
         _object(do={"enum": list(do)}, target={"enum": on}, value=value, **{"except": names})
         for do, on in choices
@@ -110,7 +113,7 @@ def _listing(house: House) -> str:
     lines = ["Rooms"]
     lines += [f"- {room}: also called {', '.join(names)}" for room, names in house.rooms.items()]
     lines.append("Devices")
-    for device in house.devices.values():
+    for device in house.enabled():
         main = ", the main light" if device.is_main else ""
         limits = ""
         if device.kind in house.limits:

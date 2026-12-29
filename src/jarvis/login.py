@@ -23,10 +23,10 @@ EARLY_SECONDS = 60  # take a new token this long before the old one ends
 class Login:
     """The only reader and writer of login.json: the password, the long key, and the short key in use."""
 
-    def __init__(self, path: Path, place: str, now: Callable[[], float] = time.time) -> None:
+    def __init__(self, path: Path, address: str, now: Callable[[], float] = time.time) -> None:
         self.path = path
-        self.place = place
-        self._client = f"http://{place}/"
+        self.address = address
+        self._client = f"{address}/"
         self._now = now
 
     def prepare(self) -> None:
@@ -36,8 +36,7 @@ class Login:
             known = {"user": USER, "password": secrets.token_urlsafe(18)}
             self._save(known)
         try:
-            steps = request(self.place, "GET", "/api/onboarding")
-            if not next(step["done"] for step in steps if step["step"] == "user"):
+            if self._is_new():
                 user = {
                     "client_id": self._client,
                     "name": "Jarvis",
@@ -45,20 +44,30 @@ class Login:
                     "password": known["password"],
                     "language": "en",
                 }
-                request(self.place, "POST", "/api/onboarding/users", user, timeout=30)
+                request(self.address, "POST", "/api/onboarding/users", user, timeout=30)
             flow = {
                 "client_id": self._client,
                 "handler": ["homeassistant", None],
                 "redirect_uri": self._client,
             }
-            started = request(self.place, "POST", "/auth/login_flow", flow, timeout=30)
+            started = request(self.address, "POST", "/auth/login_flow", flow, timeout=30)
             answer = {"client_id": self._client, "username": USER, "password": known["password"]}
-            code = request(self.place, "POST", f"/auth/login_flow/{started['flow_id']}", answer, timeout=30)[
-                "result"
-            ]
+            code = request(
+                self.address, "POST", f"/auth/login_flow/{started['flow_id']}", answer, timeout=30
+            )["result"]
             self._keep(known, self._keys(grant_type="authorization_code", code=code))
         except (WebError, KeyError, TypeError, StopIteration) as error:
             raise HomeAwayError(f"Home Assistant did not let Jarvis in: {error}") from error
+
+    def _is_new(self) -> bool:
+        """Is there no user yet? Home Assistant removes this page after the first visit is finished."""
+        try:
+            steps = request(self.address, "GET", "/api/onboarding")
+        except WebError as error:
+            if error.status == 404:
+                return False
+            raise
+        return not next(step["done"] for step in steps if step["step"] == "user")
 
     def token(self) -> str:
         """A key that is good now. Raises HomeAwayError."""
@@ -75,7 +84,7 @@ class Login:
             raise HomeAwayError(AWAY) from error
 
     def _keys(self, **fields: str) -> dict[str, Any]:
-        keys = request(self.place, "POST", "/auth/token", urlencode({"client_id": self._client, **fields}))
+        keys = request(self.address, "POST", "/auth/token", urlencode({"client_id": self._client, **fields}))
         if not isinstance(keys, dict):
             raise WebError("no keys came back")
         return keys

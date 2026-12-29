@@ -39,7 +39,7 @@ def entry(house: House) -> str:
 
 def phrase_patterns(house: House) -> list[str]:
     """Commands, questions, scenes. Like the fixed phrases, they fit only when every word is known."""
-    devices = [name for device in house.devices.values() for name in device.names]
+    devices = [name for device in house.enabled() for name in device.names]
     rooms = [name for names in house.rooms.values() for name in names]
     things = _one_of(
         [

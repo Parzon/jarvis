@@ -5,8 +5,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from jarvis.conversation import Jarvis
+from jarvis.conversation import Jarvis, Reply
 from jarvis.home import Home, MemoryHome, agrees
+from jarvis.home_assistant import HomeAssistant
 from jarvis.house import House, State
 from jarvis.llama import model_off
 from jarvis.model import ModelAwayError, Post
@@ -18,8 +19,11 @@ class TrialError(Exception):
     """The model went away during the evaluation. Nothing is saved for this command: run it again to go on."""
 
 
-def attempt(house: House, post: Post, home: Home | None, command: Command) -> Trial:
-    """One command, as if nothing had been said before. Without a `home` it happens in memory."""
+def attempt(house: House, post: Post, home: Home | None, command: Command, link: Home | None = None) -> Trial:
+    """One command, as if nothing had been said before. Without a `home` it happens in memory.
+
+    `link` is another, worse way to the same home: Jarvis takes it, preparing and looking afterwards do not.
+    """
     if home is None:
         home = MemoryHome(house, command.start)
     else:
@@ -42,21 +46,35 @@ def attempt(house: House, post: Post, home: Home | None, command: Command) -> Tr
         return answer
 
     with tempfile.TemporaryDirectory() as folder:
-        jarvis = Jarvis(house, home, WaitingRoom(Path(folder) / "waiting.json"), timed)
+        jarvis = Jarvis(house, link or home, WaitingRoom(Path(folder) / "waiting.json"), timed)
         started = time.perf_counter()
         reply = jarvis.answer(command.say)
         seconds = time.perf_counter() - started
-    return Trial(reply, home.read().states, seconds, sum(worked), names[-1])
+    return Trial(reply, home.read(5).states, seconds, sum(worked), names[-1])
+
+
+def attempt_on_hub(house: House, home: HomeAssistant, command: Command) -> Trial:
+    """The same with Home Assistant's own sentences: no Jarvis, no model, no server."""
+    prepare(house, home, command)
+    started = time.perf_counter()
+    is_known, said = home.say(command.say, 10)
+    seconds = time.perf_counter() - started
+    return Trial(
+        Reply("done" if is_known else "unavailable", said, "hub" if is_known else "nobody"),
+        home.read(5).states,
+        seconds,
+        0.0,
+    )
 
 
 def prepare(house: House, home: Home, command: Command) -> None:
     """Bring a real home to the start of a command."""
-    now = home.read().states
+    now = home.read(5).states
     for name, wish in {**house.start, **command.start}.items():
-        device = house.devices[name]
+        device = [house.devices[name]]
         if wish.level is not None and not (wish.on and agrees(now.get(name), wish)):
             home.change(
-                device, State(True, wish.level)
-            )  # also when it ends up off: it must remember its level
+                device, State(True, wish.level), 5
+            )  # also when it ends up off: it must keep its level
         if wish.level is None or not wish.on:
-            home.change(device, State(wish.on))
+            home.change(device, State(wish.on), 5)

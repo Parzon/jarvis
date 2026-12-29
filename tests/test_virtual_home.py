@@ -5,11 +5,14 @@ import subprocess
 import pytest
 
 from jarvis import container
-from jarvis.virtual_home import configuration, entity
+from jarvis.hub_sentences import files, package
+from jarvis.virtual_home import PACKAGE, configuration, entity
 
 
 def read(house):
-    return json.loads(configuration(house).split("\n", 1)[1])
+    """Both files as one, as Home Assistant puts them together."""
+    text = configuration(house).split("\n", 1)[1].replace(PACKAGE, "null")
+    return json.loads(text) | json.loads(package(house).split("\n", 1)[1])
 
 
 def test_every_device_scene_and_sensor_is_there(house):
@@ -41,6 +44,9 @@ def has_image():
 @pytest.mark.skipif(not has_image(), reason="needs Docker and the Home Assistant image")
 @pytest.mark.parametrize("is_broken", [False, True])
 def test_home_assistant_itself_accepts_it(house, tmp_path, is_broken):
+    for place, text in files(house).items():
+        (tmp_path / place).parent.mkdir(parents=True)
+        (tmp_path / place).write_text(text)
     text = configuration(house)
     (tmp_path / "configuration.yaml").write_text(
         text.replace('"speed_count"', '"speed_cuont"') if is_broken else text

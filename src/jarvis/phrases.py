@@ -239,7 +239,7 @@ def _targets(house: House, states: Mapping[str, State], heard: Heard, verb: str)
     if nouns & {"light", "lights"}:
         return _with_lights(house, states, heard, verb)
     if not is_named and nouns <= {"it"} and verb in ("cooler", "warmer", "faster", "slower"):
-        fitting = [d.id for d in house.devices.values() if verb in MAY[d.kind]]
+        fitting = [d.id for d in house.enabled() if verb in MAY[d.kind]]
         return fitting if len(fitting) == 1 else []
     if "all" in nouns or (rooms and any(house.devices[d].room not in rooms for d in devices)):
         raise _NotKnownError  # "the kitchen fan", when the fan is in another room
@@ -320,4 +320,4 @@ def _lock_verb(verb: str, heard: Heard) -> str:
 def _could_be(house: House, heard: Heard) -> tuple[str, ...]:
     if heard.nouns & {"light", "lights", "lamp"} or heard.verbs & {"brighter", "dimmer"}:
         return tuple(light.id for light in house.lights())
-    return tuple(d.id for d in house.devices.values() if not d.is_sensitive)
+    return tuple(d.id for d in house.enabled() if not d.is_sensitive)

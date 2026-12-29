@@ -5,6 +5,7 @@ from typing import Any
 
 from jarvis.house import Device, House, State
 
+PACKAGE = "!include packages/jarvis.yaml"
 DOMAINS = {"light": "light", "fan": "fan", "ac": "climate", "lock": "lock"}
 
 
@@ -30,18 +31,23 @@ def configuration(house: House) -> str:
         {"sensor": [_sensor(house, s.id) for s in house.sensors.values()]},
     ]
     whole = {
-        "homeassistant": {"name": "Jarvis test home", "unit_system": "metric", "time_zone": "Asia/Kolkata"},
+        "homeassistant": {
+            "name": "Jarvis test home",
+            "unit_system": "metric",
+            "time_zone": "Asia/Kolkata",
+            "packages": {"jarvis": PACKAGE},  # scenes and sentences, the same file as for the hub at home
+        },
         "api": None,
+        "conversation": None,
         "frontend": None,
         "input_boolean": switches,
         "input_number": numbers,
         "template": template,
         "climate": [_ac(house, d) for d in devices if d.kind == "ac"],
-        "scene": [_scene(house, scene_id) for scene_id in house.scenes],
     }
     return (
         "# Made by jarvis from home/house.toml. Change that file, not this one.\n"
-        + json.dumps(whole, indent=1)
+        + json.dumps(whole, indent=1).replace(f'"{PACKAGE}"', PACKAGE)
         + "\n"
     )
 
@@ -161,7 +167,7 @@ def _ac(house: House, device: Device) -> dict[str, Any]:
     }
 
 
-def _scene(house: House, scene_id: str) -> dict[str, Any]:
+def scene_configuration(house: House, scene_id: str) -> dict[str, Any]:
     scene = house.scenes[scene_id]
     entities = {
         entity(house.devices[name]): _scene_state(house, name, wish) for name, wish in scene.wishes.items()

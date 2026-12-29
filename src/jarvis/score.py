@@ -37,6 +37,7 @@ class Outcome:
     reply: str
     changed: Mapping[str, str]
     model: str = ""
+    is_false_done: bool = False  # it said "done", and the home was not so
 
 
 @dataclass(frozen=True)
@@ -192,8 +193,19 @@ def run(
             verdict = judge(house, command, trial.reply, trial.after)
             times = round(trial.seconds, 4), round(trial.model_seconds, 4)
             said = trial.reply
+            is_false_done = said.kind == "done" and not all(
+                agrees(trial.after.get(name), wish) for name, wish in said.changed.items()
+            )
             outcome = Outcome(
-                command.say, command.kind, verdict, said.by, *times, said.text, changed, trial.model
+                command.say,
+                command.kind,
+                verdict,
+                said.by,
+                *times,
+                said.text,
+                changed,
+                trial.model,
+                is_false_done,
             )
             file.write(json.dumps(outcome.__dict__, ensure_ascii=False) + "\n")
             file.flush()
@@ -211,6 +223,7 @@ def table(outcomes: Sequence[Outcome]) -> str:
         shares = [f"{count[v]} ({100 * count[v] / len(some):.0f}%)" for v in ("right", "wrong", "missed")]
         lines.append(f"| {kind} | {len(some)} | {' | '.join(shares)} |")
     lines.append("")
+    lines.append(f"Said done when it was not so: {sum(o.is_false_done for o in outcomes)}")
     for by in dict.fromkeys(o.by for o in outcomes):
         lines.append(f"Understood by {by}: {_times([o.seconds for o in outcomes if o.by == by])}")
         if by == "model":

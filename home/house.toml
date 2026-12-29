@@ -100,6 +100,7 @@ id = "front_door"
 kind = "lock"
 room = "entrance"
 sensitive = true
+enabled = false         # locks are not reachable from the server in the first version
 names = ["front door", "front door lock", "main door", "door lock", "main gate", "door", "darwaza"]
 
 # What the house can tell. `value` is what the virtual sensor shows.
