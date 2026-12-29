@@ -164,9 +164,9 @@ class Jarvis:
         """
         states = dict(before)
         ends = self.clock() + LIMIT_SECONDS
-        must_send, was_sent, is_silent = True, False, False
+        must_send, was_sent, is_silent, has_looked = True, False, False, False
         while not _all_true(wishes, states) and self.clock() < ends:
-            is_sending = must_send
+            is_sending, has_looked = must_send, False
             try:
                 if is_sending:
                     must_send = False
@@ -176,7 +176,7 @@ class Jarvis:
                 else:
                     self.pause(PAUSE_SECONDS)
                     states = dict(self.home.read(self._try_for(ends)).states)
-                    must_send, is_silent = is_silent, False
+                    must_send, is_silent, has_looked = is_silent, False, True
             except HomeAwayError as error:
                 was_sent = was_sent or (is_sending and error.was_sent)
                 must_send, is_silent = not was_sent, True  # what certainly never arrived may be sent at once
@@ -185,6 +185,8 @@ class Jarvis:
             return states
         if not was_sent:
             raise HomeAwayError(AWAY, was_sent=False)
+        if has_looked:
+            return states
         try:
             return self.home.read(TRY_SECONDS).states  # the time is over: how is it now?
         except HomeAwayError:

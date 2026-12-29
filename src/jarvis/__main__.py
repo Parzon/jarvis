@@ -36,6 +36,7 @@ from jarvis.waiting import WaitingRoom
 REPOSITORY = Path(__file__).resolve().parents[2]
 FOLDER = Path(os.environ.get("JARVIS_FOLDER", Path.home() / "local-ai/private/jarvis-home"))
 SOCKET = Path(os.environ.get("JARVIS_MODEL_SOCKET", Path.home() / "local-ai/run/llm.sock"))
+NOT_SET_UP = "The way to your home is not set up yet."
 SCORE_WAITS_SECONDS = 1800.0  # the evaluation may queue behind other work; a person may not
 
 
@@ -98,7 +99,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _agent(house)
         return _say(house, arguments)
     except (BadHouseError, BadRequestError, HomeAwayError, BadSettingsError, OSError) as error:
-        print(error, file=sys.stderr)
+        is_setup = isinstance(error, BadHouseError | BadSettingsError | OSError)
+        # what an agent writes there is read aloud; `jarvis say` tells the details
+        print(NOT_SET_UP if arguments.command == "agent" and is_setup else error, file=sys.stderr)
         return 1
 
 

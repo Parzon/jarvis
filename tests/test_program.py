@@ -21,11 +21,7 @@ def jarvis(tmp_path, *arguments, given=""):
 
 
 def test_without_a_house_there_is_one_sentence_and_no_trace(tmp_path):
-    for arguments, given in [
-        (["say", "fan", "off"], ""),
-        (["say"], "fan off"),
-        (["agent"], '{"said": "fan off"}'),
-    ]:
+    for arguments, given in [(["say", "fan", "off"], ""), (["say"], "fan off")]:
         result = jarvis(tmp_path, *arguments, given=given)
         assert (result.returncode, result.stdout) == (1, "")
         assert result.stderr == "Jarvis has no key to the house yet. Run: jarvis home start\n"
@@ -50,3 +46,9 @@ def test_scoring_without_the_model_does_nothing_wrong(tmp_path):
 @pytest.mark.parametrize("arguments", [[], ["dance"], ["home", "burn"]])
 def test_wrong_usage(tmp_path, arguments):
     assert jarvis(tmp_path, *arguments).returncode == 2
+
+
+def test_what_the_agent_says_without_a_key_can_be_read_aloud(tmp_path):
+    result = jarvis(tmp_path, "agent", given='{"said": "fan off"}')
+    assert (result.returncode, result.stdout) == (1, "")
+    assert result.stderr == "The way to your home is not set up yet.\n"
