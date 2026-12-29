@@ -76,7 +76,10 @@ def test_a_house_that_is_away_is_an_error(make):
         def read(self, seconds):
             raise HomeAwayError("The house is not answering.")
 
-    assert ask(make(home=Away()), said="fan off") == ([], "The house is not answering.")
+        def change(self, devices, wish, seconds):
+            raise HomeAwayError("away", was_sent=False)
+
+    assert ask(make(home=Away()), said="fan off") == ([], "I cannot reach your home right now.")
 
 
 @pytest.mark.parametrize("text", ["", "[]", "null", "{}", '{"request": ""}', "{"])

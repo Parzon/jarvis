@@ -15,11 +15,13 @@ class WebError(Exception):
     """The other side did not answer, or answered with an error. The message says which.
 
     `status` is the number of the error it answered with, or None when it did not answer at all.
+    `was_sent` is false when it certainly got nothing, because there was no connection yet.
     """
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(self, message: str, status: int | None = None, was_sent: bool = True) -> None:
         super().__init__(message)
         self.status = status
+        self.was_sent = was_sent
 
 
 class _SocketConnection(http.client.HTTPConnection):
@@ -60,6 +62,7 @@ class Line:
         elif body is not None:
             body = json.dumps(body)
             sent["Content-Type"] = "application/json"
+        was_sent = False
         try:
             connection = self._connection or _open(self._address, timeout)
             self._connection = connection
@@ -67,6 +70,7 @@ class Line:
                 connection.timeout = timeout
                 connection.connect()
             self._limit(connection, ends)
+            was_sent = True
             connection.request(method, path, body, sent)
             response = connection.getresponse()
             self._limit(connection, ends)
@@ -78,7 +82,7 @@ class Line:
             return json.loads(content) if content else None
         except (OSError, EOFError, http.client.HTTPException, ValueError) as error:
             self.close()
-            raise WebError(f"{method} {path}: {error or type(error).__name__}") from error
+            raise WebError(f"{method} {path}: {error or type(error).__name__}", None, was_sent) from error
 
     def close(self) -> None:
         """Hang up. The next request opens a new connection."""

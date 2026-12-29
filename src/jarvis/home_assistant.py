@@ -3,12 +3,10 @@
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from jarvis.home import HomeAwayError, Readings
+from jarvis.home import AWAY, HomeAwayError, Readings
 from jarvis.house import Device, House, State
 from jarvis.virtual_home import entity
 from jarvis.web import Line, WebError
-
-AWAY = "I cannot reach your home right now."
 
 
 class HomeAssistant:
@@ -89,4 +87,4 @@ class HomeAssistant:
             headers = {"Authorization": f"Bearer {self._token()}"}
             return self._line.request(method, path, body, headers, seconds) or []
         except WebError as error:
-            raise HomeAwayError(AWAY) from error
+            raise HomeAwayError(AWAY, error.was_sent) from error

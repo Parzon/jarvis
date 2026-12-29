@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from jarvis.home import HomeAwayError
-from jarvis.home_assistant import AWAY
+from jarvis.home import AWAY, HomeAwayError
+from jarvis.settings import BadSettingsError
 from jarvis.waiting import write_whole
 from jarvis.web import WebError, request
 
@@ -70,12 +70,12 @@ class Login:
         return not next(step["done"] for step in steps if step["step"] == "user")
 
     def token(self) -> str:
-        """A key that is good now. Raises HomeAwayError."""
+        """A key that is good now. Raises HomeAwayError, or BadSettingsError when there never was one."""
         known = self._known()
         if known.get("access_token") and known["good_until"] - EARLY_SECONDS > self._now():
             return str(known["access_token"])
         if "refresh_token" not in known:
-            raise HomeAwayError("Jarvis has no key to the house yet. Run: jarvis home start")
+            raise BadSettingsError("Jarvis has no key to the house yet. Run: jarvis home start")
         try:
             return self._keep(
                 known, self._keys(grant_type="refresh_token", refresh_token=known["refresh_token"])

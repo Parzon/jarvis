@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from jarvis import phrases, replies
 from jarvis.actions import Act, Ask, Meaning, NotAllowedError, Plan, Refuse, plan
-from jarvis.home import Home, HomeAwayError, Readings, agrees
+from jarvis.home import AWAY, Home, HomeAwayError, Readings, agrees
 from jarvis.house import Device, House, State
 from jarvis.model import ModelAwayError, Post, interpret
 from jarvis.waiting import Waiting, WaitingRoom
@@ -16,6 +16,7 @@ from jarvis.words import plain
 LONGEST = 300  # characters; a command is a sentence, not a document
 YES = {"yes", "yes please", "yes do it", "confirm", "haan", "haan ji", "ji haan"}
 NO = {"no", "no thanks", "cancel", "stop", "nahi", "never mind"}
+ABSOLUTE = ("on", "off", "set", "scene")
 LIMIT_SECONDS = 3.0  # by then a change is reported, or it is not called done
 TRY_SECONDS = 1.2  # one request; a broken connection must leave time for another
 PAUSE_SECONDS = 0.05
@@ -69,6 +70,9 @@ class Jarvis:
         try:
             if words in YES | NO:
                 return self._yes_or_no(words in YES, waiting, caller, yes_counts)
+            planned = self._plan_without_looking(text)
+            if planned:
+                return self._act(planned, "phrases", Readings({}))
             reading = self._read()
             meaning, by, full = self._understand(reading, text, waiting.text if waiting else "")
             return self._carry_out(meaning, by, full, reading, caller)
@@ -86,6 +90,19 @@ class Jarvis:
             return self._confirmed(waiting)
         self.waiting.put(caller, waiting)  # the button stays good
         return Reply("refused", replies.ONLY_A_TAP, "confirmation")
+
+    def _plan_without_looking(self, text: str) -> Plan | None:
+        """The plan for a fixed phrase that does not depend on how things are now, such as "fan off".
+
+        Over a slow link this saves a round trip. The hub's answer to the change shows how things are.
+        """
+        meaning = phrases.understand(self.house, {}, text)
+        if not isinstance(meaning, Act) or any(action.do not in ABSOLUTE for action in meaning.actions):
+            return None
+        try:
+            return plan(self.house, dict.fromkeys(self.house.devices, State(False)), meaning.actions)
+        except NotAllowedError:
+            return None  # said again, with the reason, on the way that looks first
 
     def _understand(self, reading: Readings, text: str, asked: str) -> tuple[Meaning, str, str]:
         """Fixed phrases first; then as the answer to the last question; then the model."""
@@ -147,21 +164,27 @@ class Jarvis:
         """
         states = dict(before)
         ends = self.clock() + LIMIT_SECONDS
-        must_send, is_silent = True, False
+        must_send, was_sent, is_silent = True, False, False
         while not _all_true(wishes, states) and self.clock() < ends:
+            is_sending = must_send
             try:
-                if must_send:
+                if is_sending:
                     must_send = False
                     for devices, wish in self._together(wishes, states):
                         states |= self.home.change(devices, wish, self._try_for(ends))
+                        was_sent = True
                 else:
                     self.pause(PAUSE_SECONDS)
                     states = dict(self.home.read(self._try_for(ends)).states)
                     must_send, is_silent = is_silent, False
-            except HomeAwayError:
-                must_send, is_silent = False, True
+            except HomeAwayError as error:
+                was_sent = was_sent or (is_sending and error.was_sent)
+                must_send, is_silent = not was_sent, True  # what certainly never arrived may be sent at once
+                self.pause(PAUSE_SECONDS)
         if _all_true(wishes, states):
             return states
+        if not was_sent:
+            raise HomeAwayError(AWAY, was_sent=False)
         try:
             return self.home.read(TRY_SECONDS).states  # the time is over: how is it now?
         except HomeAwayError:

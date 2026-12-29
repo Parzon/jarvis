@@ -29,6 +29,10 @@ def read_settings(folder: Path) -> Settings:
         raise BadSettingsError(f"settings.toml cannot be read: {error}") from error
     if set(raw) != {"hub", "token_file"} or not all(isinstance(value, str) for value in raw.values()):
         raise BadSettingsError('settings.toml needs exactly hub = "http://NAME:8123" and token_file = "FILE"')
+    if not raw["hub"].startswith(("http://", "https://")):
+        raise BadSettingsError(
+            f"the hub's address in settings.toml must begin with http://, not {raw['hub']!r}"
+        )
     return Settings(raw["hub"].rstrip("/"), folder / Path(raw["token_file"]).expanduser())
 
 

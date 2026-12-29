@@ -4,7 +4,7 @@ import pytest
 from test_model import act, answers
 
 from jarvis import replies
-from jarvis.home import HomeAwayError, MemoryHome, Readings, wait_for_devices
+from jarvis.home import AWAY, HomeAwayError, MemoryHome, Readings, wait_for_devices
 from jarvis.house import State
 
 
@@ -24,8 +24,7 @@ def test_saying_it_twice_changes_nothing_the_second_time(make):
     jarvis.answer("fan speed 5")
     before = dict(jarvis.home.states)
     reply = jarvis.answer("fan speed 5")
-    assert reply.changed == {}
-    assert reply.text == "The fan is at speed 5 already."
+    assert reply.text == "The fan is at speed 5."
     assert jarvis.home.states == before
 
 
@@ -125,12 +124,8 @@ def test_done_is_only_said_when_it_is_so(make, house):
     assert "did not happen" in reply.text
 
 
-def test_a_house_that_is_away_is_said_so(make):
-    class Away:
-        def read(self, seconds) -> Readings:
-            raise HomeAwayError("The house is not answering.")
-
-    assert make(home=Away()).answer("fan off").text == "The house is not answering."
+def test_what_is_weakest_already_is_said_so(make):
+    assert make(fan=State(True, 1)).answer("fan slower").text == "The fan is at speed 1 already."
 
 
 @pytest.mark.parametrize("text", ["", " \n", "?", "fan off " * 100])
@@ -167,7 +162,10 @@ def test_a_home_is_ready_when_all_its_devices_are(house):
 
 
 class Broken(MemoryHome):
-    """Each request meets the next fate: "ok", "cut" (never arrived), or "obeyed" (arrived, but no answer)."""
+    """Each request meets the next fate, and the last one for ever.
+
+    "ok", "cut" (it never arrived), "obeyed" (it arrived, the answer did not), "no line" (nothing could be sent).
+    """
 
     def __init__(self, house, *fates):
         super().__init__(house)
@@ -179,42 +177,58 @@ class Broken(MemoryHome):
 
     def read(self, seconds):
         if self._fate() != "ok":
-            raise HomeAwayError("away")
+            raise HomeAwayError(AWAY)
         return super().read(seconds)
 
     def change(self, devices, wish, seconds):
         fate = self._fate()
+        if fate == "no line":
+            raise HomeAwayError(AWAY, was_sent=False)
         self.sent.append(([device.id for device in devices], wish))
         if fate != "cut":
             super().change(devices, wish, seconds)
         if fate != "ok":
-            raise HomeAwayError("away")
+            raise HomeAwayError(AWAY)
         return {}
 
 
 def test_an_answer_that_was_lost_is_looked_up_and_not_sent_again(make, house):
-    home = Broken(house, "ok", "obeyed", "ok")
+    home = Broken(house, "obeyed", "cut", "ok")
     assert make(home=home).answer("fan off").text == "The fan is off."
     assert len(home.sent) == 1
 
 
 def test_a_request_that_was_lost_is_sent_again(make, house):
-    home = Broken(house, "ok", "cut", "cut", "ok")
+    home = Broken(house, "cut", "cut", "ok")
     assert make(home=home).answer("fan off").text == "The fan is off."
     assert home.sent == [(["fan"], State(False))] * 2
 
 
 @pytest.mark.parametrize("fate", ["cut", "obeyed"])
-def test_when_the_home_stays_silent_it_never_says_done(make, house, fate):
-    reply = make(home=Broken(house, "ok", fate, "cut")).answer("fan off")
+def test_when_the_home_falls_silent_it_never_says_done(make, house, fate):
+    reply = make(home=Broken(house, fate, "cut")).answer("fan off")
     assert reply.kind == "failed"
     assert reply.text.startswith("I lost the connection to your home. I do not know whether")
 
 
-def test_when_the_home_is_away_from_the_start_nothing_is_sent(make, house):
-    home = Broken(house, "cut")
-    assert make(home=home).answer("fan off").kind == "failed"
+@pytest.mark.parametrize("text", ["fan off", "fan slower", "is the fan on"])
+def test_when_there_is_no_line_it_says_only_that(make, house, text):
+    home = Broken(house, "no line")
+    reply = make(home=home).answer(text)
+    assert (reply.kind, reply.text) == ("failed", "I cannot reach your home right now.")
     assert home.sent == []
+
+
+def test_a_line_that_comes_back_is_used(make, house):
+    assert make(home=Broken(house, "no line", "no line", "ok")).answer("fan off").text == "The fan is off."
+
+
+def test_a_plain_command_needs_no_look_first(make, house):
+    class Blind(MemoryHome):
+        def read(self, seconds):
+            raise AssertionError("it looked")
+
+    assert make(home=Blind(house)).answer("fan speed 5").text == "The fan is at speed 5."
 
 
 def test_what_can_go_in_one_request_does(make, house):

@@ -10,6 +10,7 @@ from jarvis.home import HomeAwayError
 from jarvis.home_assistant import HomeAssistant
 from jarvis.house import State
 from jarvis.login import Login
+from jarvis.settings import BadSettingsError
 
 
 class Pretend:
@@ -140,7 +141,8 @@ def test_a_key_is_used_until_it_is_old(server, tmp_path):
 
 
 def test_without_a_house_there_is_a_sentence(house, tmp_path):
-    with pytest.raises(HomeAwayError, match="jarvis home start"):
+    with pytest.raises(BadSettingsError, match="jarvis home start"):
         Login(tmp_path / "login.json", "http://127.0.0.1:1").token()
-    with pytest.raises(HomeAwayError, match="cannot reach"):
+    with pytest.raises(HomeAwayError, match="cannot reach") as caught:
         HomeAssistant(house, "http://127.0.0.1:1", lambda: "key").read(5)
+    assert not caught.value.was_sent

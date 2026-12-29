@@ -7,9 +7,15 @@ from typing import Protocol
 
 from jarvis.house import Device, House, State
 
+AWAY = "I cannot reach your home right now."
+
 
 class HomeAwayError(Exception):
-    """The house cannot be reached. The message says what to do."""
+    """The house cannot be reached. The message is for a person. `was_sent` false: it certainly got nothing."""
+
+    def __init__(self, message: str, was_sent: bool = True) -> None:
+        super().__init__(message)
+        self.was_sent = was_sent
 
 
 @dataclass(frozen=True)
