@@ -4,7 +4,7 @@ import pytest
 from test_model import act, answers
 
 from jarvis import replies
-from jarvis.home import HomeAwayError, MemoryHome, Readings
+from jarvis.home import HomeAwayError, MemoryHome, Readings, wait_for_devices
 from jarvis.house import State
 
 
@@ -147,3 +147,20 @@ def test_a_damaged_waiting_file_opens_nothing(make):
     assert jarvis.answer("yes").kind == "refused"
     jarvis.waiting.path.write_text(json.dumps([1]))
     assert jarvis.answer("yes").kind == "refused"
+
+
+def test_a_home_is_ready_when_all_its_devices_are(house):
+    class Slow(MemoryHome):
+        reads = 0
+
+        def read(self):
+            self.reads += 1
+            missing = {"fan"} if self.reads < 4 else set()
+            return Readings({name: state for name, state in self.states.items() if name not in missing})
+
+    home = Slow(house)
+    wait_for_devices(house, home, pause=lambda _seconds: None)
+    assert home.reads == 4
+    home.reads = -1000
+    with pytest.raises(HomeAwayError, match="fan"):
+        wait_for_devices(house, home, pause=lambda _seconds: None)

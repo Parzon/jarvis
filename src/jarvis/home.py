@@ -1,6 +1,7 @@
 """What every home can do, and a home that exists only in memory, for tests and the evaluation."""
 
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -40,6 +41,18 @@ class MemoryHome:
     def change(self, device: Device, wish: State) -> None:
         level = self.states[device.id].level if wish.level is None else wish.level
         self.states[device.id] = State(wish.on, level)
+
+
+def wait_for_devices(house: House, home: Home, pause: Callable[[float], None] = time.sleep) -> None:
+    """A home answers before its devices do. Wait up to a minute for all of them. Raises HomeAwayError."""
+    missing: list[str] = []
+    for _ in range(240):
+        states = home.read().states
+        missing = [name for name in house.devices if name not in states]
+        if not missing:
+            return
+        pause(0.25)
+    raise HomeAwayError(f"The home runs, but these do not answer: {', '.join(missing)}")
 
 
 def agrees(now: State | None, wish: State) -> bool:

@@ -22,7 +22,7 @@ from typing import Any
 from jarvis import __version__
 from jarvis.agent import BadRequestError, serve
 from jarvis.conversation import Jarvis
-from jarvis.home import Home, HomeAwayError
+from jarvis.home import Home, HomeAwayError, wait_for_devices
 from jarvis.home_assistant import HomeAssistant
 from jarvis.house import BadHouseError, House, load
 from jarvis.llama import llama_post, model_off
@@ -132,15 +132,20 @@ def _home(house: House, do: str) -> int:
         return 0
     settings = FOLDER / "config"
     settings.mkdir(parents=True, exist_ok=True)
-    write_whole(settings / "configuration.yaml", configuration(house))
+    file, text = settings / "configuration.yaml", configuration(house)
+    is_new = not file.exists() or file.read_text() != text
+    write_whole(file, text)
     problem = container.check_configuration(settings)
     if problem:
         print(problem, file=sys.stderr)
         return 1
     print("Home Assistant accepts the configuration.")
     if do == "start":
+        if is_new:
+            container.stop()  # one that runs has read the old file
         container.start(settings)
         Login(FOLDER / "login.json", PLACE).prepare()
+        wait_for_devices(house, _real_home(house))
         print(f"The virtual home runs on http://{PLACE}. User and password are in {FOLDER / 'login.json'}")
     return 0
 
