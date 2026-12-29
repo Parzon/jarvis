@@ -5,15 +5,18 @@
 id = "home"
 name = "Jarvis"
 command = ["jarvis", "agent"]
-good_for = "The home: lights, fan, air conditioner, front door, scenes such as movie or good night, and how warm it is"
+good_for = "the home: switch and dim its lights, the fan and the air conditioner, set scenes such as movie or good night, and say what is on or how warm a room is. Not the server in the office, no timers, no locks"
 examples = [
   "bedroom light off",
   "make the living room a bit darker",
   "set the AC to 24 degrees",
+  "it is boiling in here, do something",
   "pankha band karo",
-  "good night",
-  "is the front door locked?",
-  "unlock the front door",
+  "good night, I am going to sleep",
+  "which lights did I leave on",
+  "how warm is it in the bedroom",
+  "turn everything off except the fan",
+  "I am leaving the house",
 ]
 phrases = [
   "(?=.*\\b(?:kitchen counter light|living room light|air conditioning|air conditioner|bathroom light|balcony light|bedroom light|bedside light|counter light|kitchen light|standing lamp|bedside lamp|drawing room|ceiling fan|corner lamp|living room|night light|study light|desk light|everything|floor lamp|night lamp|study lamp|study room|table lamp|desk lamp|bathroom|bed room|entrance|washroom|air con|balcony|bedroom|kitchen|aircon|colder|cooler|lights|lounge|office|pankha|toilet|warmer|batti|lamps|light|rasoi|study|hall|lamp|a c|fan|ac)\\b)(?:(?:(?:kitchen counter light|living room light|air conditioning|air conditioner|bathroom light|balcony light|bedroom light|bedside light|counter light|kitchen light|standing lamp|bedside lamp|drawing room|ceiling fan|corner lamp|living room|night light|study light|temperature|brightness|desk light|everything|floor lamp|night lamp|study lamp|study room|table lamp|desk lamp|seventeen|bathroom|bed room|brighten|brighter|decrease|eighteen|entrance|fourteen|increase|nineteen|slightly|thirteen|washroom|air con|balcony|bedroom|degrees|fifteen|kitchen|maximum|pachaas|percent|seventy|sixteen|adjust|aircon|badhao|bujhao|chalao|change|colder|cooler|darker|degree|dheere|dijiye|dimmer|eighty|eleven|faster|ghatao|jarvis|kijiye|kindly|lights|little|lounge|ninety|office|paanch|pankha|please|reduce|roshni|slower|switch|thirty|toilet|twelve|twenty|unlock|warmer|badha|batti|bujha|chaar|chala|chalu|close|could|eight|every|fifty|forty|house|jalao|kardo|karna|kholo|lamps|light|lower|notch|raise|rasoi|saare|saari|seven|sixty|speed|study|these|thoda|thodi|those|three|whole|would|also|band|bees|char|dena|down|five|four|from|full|ghar|give|hall|home|into|jala|just|karo|keep|khol|kill|krdo|lamp|lock|make|mein|nine|okay|open|sari|slow|take|teen|that|them|then|this|turn|will|zara|zero|a c|all|and|aur|bit|can|das|dim|fan|for|get|hey|kam|kar|max|now|off|one|put|sab|set|six|ten|tez|the|two|you|ac|an|at|by|de|do|ek|in|it|ka|ke|ki|ko|me|my|of|ok|on|pe|to|up|a)\\b|\\d{1,3} ?%?)[ ,.!?]*)+",

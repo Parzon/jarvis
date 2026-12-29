@@ -1,7 +1,10 @@
 """Say one command of the evaluation to a home that starts as written, and look what comes of it."""
 
+import fcntl
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +20,21 @@ from jarvis.waiting import WaitingRoom
 
 class TrialError(Exception):
     """The model went away during the evaluation. Nothing is saved for this command: run it again to go on."""
+
+
+class BusyError(Exception):
+    """Another evaluation uses the virtual home. Two at once would see each other's changes."""
+
+
+@contextmanager
+def one_at_a_time(path: Path) -> Iterator[None]:
+    """Hold the virtual home alone. Raises BusyError. The lock ends with the program, also when it is killed."""
+    with path.open("w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise BusyError("another evaluation uses the virtual home; wait for it") from error
+        yield
 
 
 def attempt(house: House, post: Post, home: Home | None, command: Command, link: Home | None = None) -> Trial:

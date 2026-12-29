@@ -11,10 +11,13 @@ EXAMPLES = (
     "bedroom light off",
     "make the living room a bit darker",
     "set the AC to 24 degrees",
+    "it is boiling in here, do something",
     "pankha band karo",
-    "good night",
-    "is the front door locked?",
-    "unlock the front door",
+    "good night, I am going to sleep",
+    "which lights did I leave on",
+    "how warm is it in the bedroom",
+    "turn everything off except the fan",
+    "I am leaving the house",
 )
 GAP = r"[ ,.!?]*"
 
@@ -25,7 +28,8 @@ def entry(house: House) -> str:
         "id": "home",
         "name": "Jarvis",
         "command": ["jarvis", "agent"],
-        "good_for": "The home: lights, fan, air conditioner, front door, scenes such as movie or good night, and how warm it is",
+        "good_for": "the home: switch and dim its lights, the fan and the air conditioner, set scenes such as movie or "
+        "good night, and say what is on or how warm a room is. Not the server in the office, no timers, no locks",
         "examples": list(EXAMPLES),
         "phrases": phrase_patterns(house),
         "slow": False,

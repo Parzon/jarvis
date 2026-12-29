@@ -16,6 +16,7 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -203,16 +204,20 @@ def _home(house: House, do: str) -> int:
 def _score(house: House, arguments: argparse.Namespace) -> int:
     from jarvis.score import Command, MixedModelsError, Trial, halves, load_commands, run, table
     from jarvis.slow_link import Road, slow_link
-    from jarvis.trial import TrialError, attempt, attempt_on_hub
+    from jarvis.trial import BusyError, TrialError, attempt, attempt_on_hub, one_at_a_time
 
+    if arguments.hub_sentences and not arguments.in_virtual_home:
+        print("--hub-sentences needs --in-virtual-home", file=sys.stderr)
+        return 2
     commands = halves(load_commands((REPOSITORY / "evaluation/commands.jsonl").read_text(), house))[
         arguments.half
     ]
     post = model_off if arguments.no_model else llama_post(SOCKET, SCORE_WAITS_SECONDS)
     home = _virtual_home(house) if arguments.in_virtual_home else None
     road = Road(arguments.round_trip_ms, arguments.lost_share)
+    alone = one_at_a_time(FOLDER / "score.lock") if home else nullcontext()
     try:
-        with slow_link(VIRTUAL_HOME, road) as address:
+        with alone, slow_link(VIRTUAL_HOME, road) as address:
 
             def trial(command: Command) -> Trial:
                 if arguments.hub_sentences:
@@ -223,7 +228,7 @@ def _score(house: House, arguments: argparse.Namespace) -> int:
                 return attempt(house, post, home, command, link)
 
             print(table(run(commands, trial, house, arguments.save)))
-    except (TrialError, MixedModelsError) as error:
+    except (TrialError, MixedModelsError, BusyError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
