@@ -77,9 +77,13 @@ def start(folder: Path) -> None:
     until = time.monotonic() + START_SECONDS
     while time.monotonic() < until:
         try:
-            request(PLACE, "GET", "/api/onboarding")
+            request(f"http://{PLACE}", "GET", "/api/onboarding")
             return
-        except WebError:
+        except WebError as error:
+            if (
+                error.status is not None
+            ):  # it answers; this page is gone once somebody has finished the first visit
+                return
             time.sleep(0.5)
     raise HomeAwayError(
         f"Home Assistant does not answer after {START_SECONDS} seconds. See: docker logs {NAME}"

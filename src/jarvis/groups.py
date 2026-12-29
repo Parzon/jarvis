@@ -21,7 +21,7 @@ def members(house: House, states: Mapping[str, State], group: str, do: str) -> l
     on; when none is, the main ones.
     """
     if group == EVERYTHING:
-        return [device.id for device in house.devices.values() if not device.is_sensitive]
+        return [device.id for device in house.enabled() if not device.is_sensitive]
     lights = house.lights(light_groups(house)[group])
     if do in RELATIVE:
         burning = [light for light in lights if light.id in states and states[light.id].on]

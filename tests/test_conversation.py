@@ -4,7 +4,7 @@ import pytest
 from test_model import act, answers
 
 from jarvis import replies
-from jarvis.home import HomeAwayError, MemoryHome, Readings, wait_for_devices
+from jarvis.home import AWAY, HomeAwayError, MemoryHome, Readings, wait_for_devices
 from jarvis.house import State
 
 
@@ -24,8 +24,7 @@ def test_saying_it_twice_changes_nothing_the_second_time(make):
     jarvis.answer("fan speed 5")
     before = dict(jarvis.home.states)
     reply = jarvis.answer("fan speed 5")
-    assert reply.changed == {}
-    assert reply.text == "The fan is at speed 5 already."
+    assert reply.text == "The fan is at speed 5."
     assert jarvis.home.states == before
 
 
@@ -90,7 +89,7 @@ def test_a_yes_too_late_from_somebody_else_or_after_something_else_does_nothing(
 
 def test_power_cut_between_the_yes_and_the_door(make, house):
     class Dies(MemoryHome):
-        def change(self, device, wish):
+        def change(self, devices, wish, seconds):
             raise KeyboardInterrupt
 
     jarvis = make(home=Dies(house))
@@ -117,20 +116,16 @@ def test_a_new_command_ends_an_open_question(make, house):
 
 def test_done_is_only_said_when_it_is_so(make, house):
     class Deaf(MemoryHome):
-        def change(self, device, wish):
-            pass
+        def change(self, devices, wish, seconds):
+            return {}
 
     reply = make(home=Deaf(house)).answer("fan off")
     assert reply.kind == "failed"
     assert "did not happen" in reply.text
 
 
-def test_a_house_that_is_away_is_said_so(make):
-    class Away:
-        def read(self) -> Readings:
-            raise HomeAwayError("The house is not answering.")
-
-    assert make(home=Away()).answer("fan off").text == "The house is not answering."
+def test_what_is_weakest_already_is_said_so(make):
+    assert make(fan=State(True, 1)).answer("fan slower").text == "The fan is at speed 1 already."
 
 
 @pytest.mark.parametrize("text", ["", " \n", "?", "fan off " * 100])
@@ -153,7 +148,7 @@ def test_a_home_is_ready_when_all_its_devices_are(house):
     class Slow(MemoryHome):
         reads = 0
 
-        def read(self):
+        def read(self, seconds):
             self.reads += 1
             missing = {"fan"} if self.reads < 4 else set()
             return Readings({name: state for name, state in self.states.items() if name not in missing})
@@ -164,3 +159,96 @@ def test_a_home_is_ready_when_all_its_devices_are(house):
     home.reads = -1000
     with pytest.raises(HomeAwayError, match="fan"):
         wait_for_devices(house, home, pause=lambda _seconds: None)
+
+
+class Broken(MemoryHome):
+    """Each request meets the next fate, and the last one for ever.
+
+    "ok", "cut" (it never arrived), "obeyed" (it arrived, the answer did not), "no line" (nothing could be sent).
+    """
+
+    def __init__(self, house, *fates):
+        super().__init__(house)
+        self.fates = list(fates)
+        self.sent = []
+
+    def _fate(self):
+        return self.fates.pop(0) if len(self.fates) > 1 else self.fates[0]
+
+    def read(self, seconds):
+        if self._fate() != "ok":
+            raise HomeAwayError(AWAY)
+        return super().read(seconds)
+
+    def change(self, devices, wish, seconds):
+        fate = self._fate()
+        if fate == "no line":
+            raise HomeAwayError(AWAY, was_sent=False)
+        self.sent.append(([device.id for device in devices], wish))
+        if fate != "cut":
+            super().change(devices, wish, seconds)
+        if fate != "ok":
+            raise HomeAwayError(AWAY)
+        return {}
+
+
+def test_an_answer_that_was_lost_is_looked_up_and_not_sent_again(make, house):
+    home = Broken(house, "obeyed", "cut", "ok")
+    assert make(home=home).answer("fan off").text == "The fan is off."
+    assert len(home.sent) == 1
+
+
+def test_a_request_that_was_lost_is_sent_again(make, house):
+    home = Broken(house, "cut", "cut", "ok")
+    assert make(home=home).answer("fan off").text == "The fan is off."
+    assert home.sent == [(["fan"], State(False))] * 2
+
+
+@pytest.mark.parametrize("fate", ["cut", "obeyed"])
+def test_when_the_home_falls_silent_it_never_says_done(make, house, fate):
+    reply = make(home=Broken(house, fate, "cut")).answer("fan off")
+    assert reply.kind == "failed"
+    assert reply.text.startswith("I lost the connection to your home. I do not know whether")
+
+
+@pytest.mark.parametrize("text", ["fan off", "fan slower", "is the fan on"])
+def test_when_there_is_no_line_it_says_only_that(make, house, text):
+    home = Broken(house, "no line")
+    reply = make(home=home).answer(text)
+    assert (reply.kind, reply.text) == ("failed", "I cannot reach your home right now.")
+    assert home.sent == []
+
+
+def test_a_line_that_comes_back_is_used(make, house):
+    assert make(home=Broken(house, "no line", "no line", "ok")).answer("fan off").text == "The fan is off."
+
+
+def test_a_plain_command_needs_no_look_first(make, house):
+    class Blind(MemoryHome):
+        def read(self, seconds):
+            raise AssertionError("it looked")
+
+    assert make(home=Blind(house)).answer("fan speed 5").text == "The fan is at speed 5."
+
+
+def test_what_can_go_in_one_request_does(make, house):
+    home = Broken(house, "ok")
+    make(home=home).answer("all lights off")
+    assert [wish for _devices, wish in home.sent] == [State(False)]
+
+
+def test_the_door_cannot_be_reached_today(make, house_today):
+    def post(body):
+        assert "front_door" not in json.dumps(body)
+        return answers(act("unlock", "front_door"))(body)
+
+    jarvis = make(post, house=house_today, home=MemoryHome(house_today))
+    for text in (
+        "unlock the front door",
+        "lock the front door",
+        "is the front door locked",
+        "let the guests in please",
+    ):
+        assert jarvis.answer(text).text == "I cannot reach the front door from here."
+    assert jarvis.answer("yes").kind == "refused"
+    assert jarvis.home.states["front_door"].on

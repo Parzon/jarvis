@@ -11,7 +11,7 @@ from jarvis.house import State
 from jarvis.llama import model_off
 from jarvis.model import ModelAwayError
 from jarvis.score import Command, MixedModelsError, Trial, halves, judge, load_commands, run, table
-from jarvis.trial import TrialError, attempt
+from jarvis.trial import BusyError, TrialError, attempt, one_at_a_time
 
 TEXT = (REPOSITORY / "evaluation/commands.jsonl").read_text()
 
@@ -103,3 +103,10 @@ def test_a_model_that_goes_away_stops_the_run_and_does_not_count_as_a_miss(house
         attempt(house, away, None, command)
     assert attempt(house, model_off, None, command).reply.kind == "unavailable"
     assert attempt(house, answers(act("faster", "fan")), None, command).reply.by == "model"
+
+
+def test_two_evaluations_do_not_share_the_virtual_home(tmp_path):
+    with one_at_a_time(tmp_path / "lock"), pytest.raises(BusyError), one_at_a_time(tmp_path / "lock"):
+        pass
+    with one_at_a_time(tmp_path / "lock"):
+        pass

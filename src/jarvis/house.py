@@ -3,7 +3,7 @@
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 KINDS = ("light", "fan", "ac", "lock")
@@ -30,6 +30,7 @@ class Device:
     names: tuple[str, ...]
     is_main: bool = False
     is_sensitive: bool = False
+    is_enabled: bool = True  # false: known by name, but never read, changed or offered to the model
 
 
 @dataclass(frozen=True)
@@ -57,9 +58,13 @@ class House:
     limits: Mapping[str, tuple[int, int]]
     start: Mapping[str, State]
 
+    def enabled(self) -> list[Device]:
+        """The devices that can be reached at all."""
+        return [device for device in self.devices.values() if device.is_enabled]
+
     def lights(self, room: str | None = None) -> list[Device]:
         """The lights of one room, or of the whole house."""
-        return [d for d in self.devices.values() if d.kind == "light" and room in (None, d.room)]
+        return [d for d in self.enabled() if d.kind == "light" and room in (None, d.room)]
 
 
 def load(text: str) -> House:
@@ -87,16 +92,20 @@ def load(text: str) -> House:
     return house
 
 
+def with_everything_enabled(house: House) -> House:
+    """The same house with nothing held back: for tests and the evaluation, never for a real home."""
+    return replace(house, devices={name: replace(d, is_enabled=True) for name, d in house.devices.items()})
+
+
 def _device(raw: Mapping[str, Any]) -> Device:
-    unknown = set(raw) - {"id", "kind", "room", "names", "main", "sensitive"}
+    unknown = set(raw) - {"id", "kind", "room", "names", "main", "sensitive", "enabled"}
     if unknown:
         raise BadHouseError(f"{raw['id']}: unknown field {sorted(unknown)}")
     is_sensitive = raw.get("sensitive", False)
     if raw["kind"] == "lock" and not is_sensitive:
         raise BadHouseError(f"{raw['id']}: a lock must be marked sensitive")
-    return Device(
-        raw["id"], raw["kind"], raw["room"], tuple(raw["names"]), raw.get("main", False), is_sensitive
-    )
+    names, is_main, is_enabled = tuple(raw["names"]), raw.get("main", False), raw.get("enabled", True)
+    return Device(raw["id"], raw["kind"], raw["room"], names, is_main, is_sensitive, is_enabled)
 
 
 def _wishes(raw: Mapping[str, Any]) -> dict[str, State]:
@@ -148,8 +157,8 @@ def _check_scenes(house: House) -> None:
         if name not in house.devices:
             raise BadHouseError(f"{where}: there is no device {name!r}")
         device = house.devices[name]
-        if where != "[start]" and device.is_sensitive:
-            raise BadHouseError(f"{where}: a scene may not touch {name}, it is sensitive")
+        if where != "[start]" and (device.is_sensitive or not device.is_enabled):
+            raise BadHouseError(f"{where}: a scene may not touch {name}, it is sensitive or not enabled")
         if wish.level is not None and device.kind != "lock":
             low, high = house.limits[device.kind]
             if not low <= wish.level <= high:

@@ -10,6 +10,7 @@ from jarvis.home import HomeAwayError
 from jarvis.home_assistant import HomeAssistant
 from jarvis.house import State
 from jarvis.login import Login
+from jarvis.settings import BadSettingsError
 
 
 class Pretend:
@@ -20,10 +21,13 @@ class Pretend:
         self.calls = []
         self.password = None
         self.keys_given = 0
+        self.is_first_visit_over = False
 
     def answer(self, path, body):
         if path == "/api/states":
             return [{"entity_id": name, "state": s, "attributes": a} for name, (s, a) in self.states.items()]
+        if path == "/api/onboarding" and self.is_first_visit_over:
+            return None
         if path == "/api/onboarding":
             return [{"step": "user", "done": self.password is not None}]
         if path == "/api/onboarding/users":
@@ -51,8 +55,9 @@ def server():
 
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            content = json.dumps(pretend.answer(self.path, body)).encode()
-            self.send_response(200)
+            answer = pretend.answer(self.path, body)
+            content = json.dumps(answer).encode()
+            self.send_response(404 if answer is None else 200)
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             self.wfile.write(content)
@@ -62,7 +67,7 @@ def server():
 
     listening = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=listening.serve_forever, args=(0.01,), daemon=True).start()
-    pretend.place = f"127.0.0.1:{listening.server_port}"
+    pretend.address = f"http://127.0.0.1:{listening.server_port}"
     yield pretend
     listening.shutdown()
     listening.server_close()
@@ -80,7 +85,7 @@ def test_states_are_read_in_the_units_of_the_house(house, server):
         "sensor.bedroom_temperature": ("29.5", {}),
         "sensor.bedroom_humidity": ("unknown", {}),
     }
-    reading = HomeAssistant(house, server.place, lambda: "key").read()
+    reading = HomeAssistant(house, server.address, lambda: "key").read(5)
     assert reading.states == {
         "desk_lamp": State(True, 70),
         "study_light": State(False),
@@ -106,20 +111,21 @@ def test_states_are_read_in_the_units_of_the_house(house, server):
     ],
 )
 def test_each_wish_has_its_service(house, server, name, wish, service, data):
-    HomeAssistant(house, server.place, lambda: "key").change(house.devices[name], wish)
+    HomeAssistant(house, server.address, lambda: "key").change([house.devices[name]], wish, 5)
     [(called, body)] = server.calls
     assert called == service
     assert {key: value for key, value in body.items() if key != "entity_id"} == data
-    assert body["entity_id"].split(".")[1] == name
+    assert [one.split(".")[1] for one in body["entity_id"]] == [name]
 
 
 def test_logging_in_can_be_cut_off_and_done_again(server, tmp_path):
     path = tmp_path / "login.json"
-    Login(path, server.place).prepare()
+    Login(path, server.address).prepare()
     path.write_text(
         json.dumps({"password": server.password})
     )  # cut off after the user was made, before the keys came
-    login = Login(path, server.place)
+    server.is_first_visit_over = True  # and somebody has clicked through it
+    login = Login(path, server.address)
     login.prepare()
     assert login.token() == "key2"
     assert path.stat().st_mode & 0o777 == 0o600
@@ -127,7 +133,7 @@ def test_logging_in_can_be_cut_off_and_done_again(server, tmp_path):
 
 def test_a_key_is_used_until_it_is_old(server, tmp_path):
     now = [0.0]
-    login = Login(tmp_path / "login.json", server.place, lambda: now[0])
+    login = Login(tmp_path / "login.json", server.address, lambda: now[0])
     login.prepare()
     assert (login.token(), login.token()) == ("key1", "key1")
     now[0] = 1790
@@ -135,7 +141,8 @@ def test_a_key_is_used_until_it_is_old(server, tmp_path):
 
 
 def test_without_a_house_there_is_a_sentence(house, tmp_path):
-    with pytest.raises(HomeAwayError, match="jarvis home start"):
-        Login(tmp_path / "login.json", "127.0.0.1:1").token()
-    with pytest.raises(HomeAwayError, match="not answering"):
-        HomeAssistant(house, "127.0.0.1:1", lambda: "key").read()
+    with pytest.raises(BadSettingsError, match="jarvis home start"):
+        Login(tmp_path / "login.json", "http://127.0.0.1:1").token()
+    with pytest.raises(HomeAwayError, match="cannot reach") as caught:
+        HomeAssistant(house, "http://127.0.0.1:1", lambda: "key").read(5)
+    assert not caught.value.was_sent

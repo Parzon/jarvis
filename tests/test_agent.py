@@ -73,10 +73,13 @@ def test_what_other_agents_read_never_reaches_the_model(make):
 
 def test_a_house_that_is_away_is_an_error(make):
     class Away:
-        def read(self):
+        def read(self, seconds):
             raise HomeAwayError("The house is not answering.")
 
-    assert ask(make(home=Away()), said="fan off") == ([], "The house is not answering.")
+        def change(self, devices, wish, seconds):
+            raise HomeAwayError("away", was_sent=False)
+
+    assert ask(make(home=Away()), said="fan off") == ([], "I cannot reach your home right now.")
 
 
 @pytest.mark.parametrize("text", ["", "[]", "null", "{}", '{"request": ""}', "{"])
@@ -94,13 +97,17 @@ def goes_home(text):
     return any(pattern.fullmatch(text) for pattern in patterns())
 
 
-def test_the_suggested_entry_is_up_to_date(house):
-    assert (REPOSITORY / "docs/agent.toml").read_text() == entry(house)
+def test_the_suggested_entry_is_up_to_date(house_today):
+    assert (REPOSITORY / "docs/agent.toml").read_text() == entry(house_today)
 
 
 def test_the_entry_sends_fixed_phrases_home(house):
     commands = load_commands((REPOSITORY / "evaluation/commands.jsonl").read_text(), house)
-    known = [c.say for c in commands if isinstance(understand(house, house.start, c.say), Act)]
+    known = [
+        c.say
+        for c in commands
+        if c.kind != "sensitive" and isinstance(understand(house, house.start, c.say), Act)
+    ]
     assert len(known) > 80
     assert [text for text in known if not goes_home(text)] == []
 

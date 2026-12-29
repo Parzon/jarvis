@@ -74,6 +74,15 @@ def not_changed(house: House, missing: Mapping[str, State]) -> str:
     return f"I asked, but this did not happen: {_sentence(house, missing)}"
 
 
+def not_known(house: House, wishes: Mapping[str, State]) -> str:
+    """The connection broke after the request was sent."""
+    if len(wishes) > 3:
+        return "I lost the connection to your home. I do not know whether all of it happened."
+    return (
+        f"I lost the connection to your home. I do not know whether this happened: {_sentence(house, wishes)}"
+    )
+
+
 def _sentence(house: House, states: Mapping[str, State]) -> str:
     return (
         _capital(_joined([f"{_the(house, n).lower()} is {_how(house, n, s)}" for n, s in states.items()]))

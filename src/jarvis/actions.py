@@ -74,6 +74,8 @@ def plan(house: House, states: Mapping[str, State], actions: Sequence[Action]) -
     result = Plan()
     switched: dict[str, str] = {}
     for action in actions:
+        if action.target in house.devices and not house.devices[action.target].is_enabled:
+            raise NotAllowedError(f"I cannot reach the {house.devices[action.target].names[0]} from here.")
         if action.do == "scene" and action.target in house.scenes:
             result.changes.update(house.scenes[action.target].wishes)
         elif action.do == "tell" and (action.target in house.devices or action.target in house.sensors):
