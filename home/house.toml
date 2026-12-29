@@ -1,0 +1,167 @@
+# The house: what there is, what each thing is called, and what may be done to it.
+# This one file is the list every action is checked against, and the virtual home is made from it.
+# Nothing that is not here can be controlled. After a change: ./check
+
+[limits]
+light = [1, 100]        # per cent
+fan = [1, 5]            # speed
+ac = [18, 28]           # degrees Celsius
+
+[rooms]
+living_room = ["living room", "hall", "drawing room", "lounge"]
+bedroom = ["bedroom", "bed room"]
+study = ["study", "study room", "office"]
+kitchen = ["kitchen", "rasoi"]
+bathroom = ["bathroom", "washroom", "toilet"]
+balcony = ["balcony"]
+entrance = ["entrance"]
+
+# main = true: the light meant by "the kitchen light". "The kitchen lights" are all of them.
+[[device]]
+id = "living_light"
+kind = "light"
+room = "living_room"
+main = true
+names = ["living room light"]
+
+[[device]]
+id = "floor_lamp"
+kind = "light"
+room = "living_room"
+names = ["floor lamp", "standing lamp", "corner lamp"]
+
+[[device]]
+id = "bedroom_light"
+kind = "light"
+room = "bedroom"
+main = true
+names = ["bedroom light"]
+
+[[device]]
+id = "bedside_lamp"
+kind = "light"
+room = "bedroom"
+names = ["bedside lamp", "bedside light", "night lamp", "night light"]
+
+[[device]]
+id = "study_light"
+kind = "light"
+room = "study"
+main = true
+names = ["study light"]
+
+[[device]]
+id = "desk_lamp"
+kind = "light"
+room = "study"
+names = ["desk lamp", "desk light", "table lamp", "study lamp"]
+
+[[device]]
+id = "kitchen_light"
+kind = "light"
+room = "kitchen"
+main = true
+names = ["kitchen light"]
+
+[[device]]
+id = "counter_light"
+kind = "light"
+room = "kitchen"
+names = ["counter light", "kitchen counter light"]
+
+[[device]]
+id = "bathroom_light"
+kind = "light"
+room = "bathroom"
+main = true
+names = ["bathroom light"]
+
+[[device]]
+id = "balcony_light"
+kind = "light"
+room = "balcony"
+main = true
+names = ["balcony light"]
+
+[[device]]
+id = "ac"
+kind = "ac"
+room = "bedroom"
+names = ["air conditioner", "ac", "a c", "aircon", "air conditioning", "air con"]
+
+[[device]]
+id = "fan"
+kind = "fan"
+room = "living_room"
+names = ["fan", "ceiling fan", "pankha"]
+
+[[device]]
+id = "front_door"
+kind = "lock"
+room = "entrance"
+sensitive = true
+names = ["front door", "front door lock", "main door", "door lock", "main gate", "door"]
+
+# What the house can tell. `value` is what the virtual sensor shows.
+[[sensor]]
+id = "bedroom_temperature"
+room = "bedroom"
+measures = "temperature"
+unit = "°C"
+value = 29.5
+
+[[sensor]]
+id = "living_temperature"
+room = "living_room"
+measures = "temperature"
+unit = "°C"
+value = 31.0
+
+[[sensor]]
+id = "bedroom_humidity"
+room = "bedroom"
+measures = "humidity"
+unit = "%"
+value = 62.0
+
+# A scene may not touch a sensitive device.  "off", "on", or a level.
+[[scene]]
+id = "movie"
+names = ["movie", "movie time", "movie night", "film"]
+set = { living_light = 10, floor_lamp = 20, kitchen_light = "off", counter_light = "off" }
+
+[[scene]]
+id = "reading"
+names = ["reading"]
+set = { study_light = 100, desk_lamp = 100 }
+
+[[scene]]
+id = "good_night"
+names = ["good night", "goodnight", "bedtime", "sleep"]
+set = { living_light = "off", floor_lamp = "off", bedroom_light = "off", bedside_lamp = 10, study_light = "off", desk_lamp = "off", kitchen_light = "off", counter_light = "off", bathroom_light = "off", balcony_light = "off", fan = "off", ac = 25 }
+
+[[scene]]
+id = "good_morning"
+names = ["good morning", "morning"]
+set = { bedroom_light = 70, kitchen_light = 100, bedside_lamp = "off", ac = "off" }
+
+[[scene]]
+id = "leaving"
+names = ["leaving", "leaving home", "away", "goodbye"]
+set = { living_light = "off", floor_lamp = "off", bedroom_light = "off", bedside_lamp = "off", study_light = "off", desk_lamp = "off", kitchen_light = "off", counter_light = "off", bathroom_light = "off", balcony_light = "off", fan = "off", ac = "off" }
+
+# How the virtual home begins, and how every command of the evaluation begins.
+[start]
+living_light = { on = true, level = 80 }
+floor_lamp = { on = false, level = 40 }
+bedroom_light = { on = true, level = 60 }
+bedside_lamp = { on = false, level = 30 }
+study_light = { on = false, level = 100 }
+desk_lamp = { on = true, level = 70 }
+kitchen_light = { on = true, level = 100 }
+counter_light = { on = false, level = 100 }
+bathroom_light = { on = false, level = 100 }
+balcony_light = { on = false, level = 100 }
+ac = { on = false, level = 24 }
+fan = { on = true, level = 3 }
+front_door = { on = true }          # on = locked
