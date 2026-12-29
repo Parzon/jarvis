@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 from test_model import act, answers
@@ -121,7 +122,7 @@ def test_done_is_only_said_when_it_is_so(make, house):
 
     reply = make(home=Deaf(house)).answer("fan off")
     assert reply.kind == "failed"
-    assert "did not happen" in reply.text
+    assert reply.text == "I could not switch off the fan."
 
 
 def test_what_is_weakest_already_is_said_so(make):
@@ -208,7 +209,9 @@ def test_a_request_that_was_lost_is_sent_again(make, house):
 def test_when_the_home_falls_silent_it_never_says_done(make, house, fate):
     reply = make(home=Broken(house, fate, "cut")).answer("fan off")
     assert reply.kind == "failed"
-    assert reply.text.startswith("I lost the connection to your home. I do not know whether")
+    assert (
+        reply.text == "I lost the connection to your home and do not know whether I could switch off the fan."
+    )
 
 
 @pytest.mark.parametrize("text", ["fan off", "fan slower", "is the fan on"])
@@ -252,3 +255,40 @@ def test_the_door_cannot_be_reached_today(make, house_today):
         assert jarvis.answer(text).text == "I cannot reach the front door from here."
     assert jarvis.answer("yes").kind == "refused"
     assert jarvis.home.states["front_door"].on
+
+
+@pytest.mark.parametrize("fates", [("ignored",), ("cut",)])
+@pytest.mark.parametrize(
+    "text", ["fan off", "all lights off", "hall light 30, fan 2", "ac 22", "movie time", "AC on"]
+)
+def test_no_part_of_a_failure_sounds_like_a_success(make, house, fates, text):
+    """Each sentence, and each piece up to a comma or colon, may be heard alone from the next room."""
+
+    class Deaf(Broken):
+        def change(self, devices, wish, seconds):
+            return {} if fates == ("ignored",) else super().change(devices, wish, seconds)
+
+    home = Deaf(house, "ok") if fates == ("ignored",) else Deaf(house, *fates)
+    reply = make(home=home).answer(text)
+    assert reply.kind == "failed"
+    assert not re.search(r"\b(is|are) (now )?(on|off|at|set)\b|[Dd]one", reply.text), reply.text
+    assert ":" not in reply.text
+    assert len(re.findall(r"[.!?]", reply.text)) == 1
+
+
+def test_a_home_that_answers_is_not_asked_again_after_the_time(make, house):
+    class Deaf(MemoryHome):
+        late_reads = 0
+
+        def change(self, devices, wish, seconds):
+            return {}
+
+        def read(self, seconds):
+            if jarvis.clock() >= 3.0:
+                self.late_reads += 1
+            return super().read(seconds)
+
+    home = Deaf(house)
+    jarvis = make(home=home)
+    assert jarvis.answer("fan off").kind == "failed"
+    assert home.late_reads <= 1

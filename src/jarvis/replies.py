@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 
-from jarvis.house import House, State
+from jarvis.house import LEVEL_NAME, House, State
 
 REFUSALS = {
     "no_such_thing": "There is no such thing in this house that I can control.",
@@ -70,17 +70,29 @@ def confirmation(house: House, wishes: Mapping[str, State]) -> str:
 
 
 def not_changed(house: House, missing: Mapping[str, State]) -> str:
-    """The house did not do what was asked."""
-    return f"I asked, but this did not happen: {_sentence(house, missing)}"
+    """The home did not do what was asked. No part of it, heard alone, may sound as if it had."""
+    return f"I could not {_deeds(house, missing)}."
 
 
 def not_known(house: House, wishes: Mapping[str, State]) -> str:
-    """The connection broke after the request was sent."""
+    """The connection broke after the request was sent. The same care as in not_changed."""
+    return f"I lost the connection to your home and do not know whether I could {_deeds(house, wishes)}."
+
+
+def _deeds(house: House, wishes: Mapping[str, State]) -> str:
     if len(wishes) > 3:
-        return "I lost the connection to your home. I do not know whether all of it happened."
-    return (
-        f"I lost the connection to your home. I do not know whether this happened: {_sentence(house, wishes)}"
-    )
+        return f"change all {len(wishes)} things"
+    return _joined([_deed(house, name, wish) for name, wish in wishes.items()], "or")
+
+
+def _deed(house: House, name: str, wish: State) -> str:
+    kind, called = house.devices[name].kind, _the(house, name).lower()
+    if kind == "lock":
+        return f"{'lock' if wish.on else 'unlock'} {called}"
+    if not wish.on or wish.level is None:
+        return f"switch {'on' if wish.on else 'off'} {called}"
+    unit = f"speed {wish.level}" if kind == "fan" else f"{wish.level} {LEVEL_NAME[kind]}"
+    return f"set {called} to {unit}"
 
 
 def _sentence(house: House, states: Mapping[str, State]) -> str:
